@@ -1,4 +1,14 @@
+
 from fastapi import FastAPI
+
+from app.database.connection import Base, engine
+from app.models import target
+from app.routers.targets import router as targets_router
+
+
+# Create database tables
+Base.metadata.create_all(bind=engine)
+
 
 # Create the FastAPI application
 app = FastAPI(
@@ -7,6 +17,11 @@ app = FastAPI(
     version="1.0.0"
 )
 
+
+# Include target registration routes
+app.include_router(targets_router)
+
+
 # Root endpoint
 @app.get("/")
 def home():
@@ -14,6 +29,7 @@ def home():
         "message": "Welcome to EASM Platform",
         "status": "running"
     }
+
 
 # Health check endpoint
 @app.get("/health")
