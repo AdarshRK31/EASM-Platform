@@ -1,0 +1,43 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.venv/
+venv/
+
+# Node.js
+node_modules/
+dist/
+build/
+.npm/
+
+# IDE and editor
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Reports and scan output
+reports/
+scan-results/
+*.pdf
+
+# Docker
+.docker/
+
+# Temporary files
+*.tmp
+*.bak
