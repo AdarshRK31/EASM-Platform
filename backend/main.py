@@ -4,6 +4,8 @@ from fastapi import FastAPI
 from app.database.connection import Base, engine
 from app.models import target
 from app.routers.targets import router as targets_router
+from app.routers.dns import router as dns_router
+from app.routers.subdomains import router as subdomains_router
 
 
 # Create database tables
@@ -20,6 +22,8 @@ app = FastAPI(
 
 # Include target registration routes
 app.include_router(targets_router)
+app.include_router(dns_router)
+app.include_router(subdomains_router)
 
 
 # Root endpoint
