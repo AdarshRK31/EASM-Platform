@@ -41,3 +41,4 @@ scan-results/
 # Temporary files
 *.tmp
 *.bak
+backend/nmap_scan.xml
