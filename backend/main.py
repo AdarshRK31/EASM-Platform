@@ -7,7 +7,7 @@ from app.routers.targets import router as targets_router
 from app.routers.dns import router as dns_router
 from app.routers.subdomains import router as subdomains_router
 from app.routers.http_probing import router as http_probing_router
-
+from app.routers.assets import router as assets_router
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -32,6 +32,8 @@ app.include_router(subdomains_router)
 
 # Include HTTP probing routes
 app.include_router(http_probing_router)
+# Include asset inventory routes
+app.include_router(assets_router)
 
 
 # Root endpoint
