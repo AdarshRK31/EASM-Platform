@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.database.connection import SessionLocal
 from app.models.target import Target
 from app.services.subdomain_discovery import discover_subdomains
+from app.services.asset_storage import save_asset
 
 
 # Create a router for subdomain discovery
@@ -54,9 +55,31 @@ def subdomain_discovery(
     try:
         results = discover_subdomains(target.domain)
 
+        discovered_subdomains = results["subdomains"]
+
+        saved_assets = []
+
+        # Save every discovered subdomain
+        for subdomain in discovered_subdomains:
+
+            asset = save_asset(
+                db=db,
+                target_id=target.id,
+                asset_type="subdomain",
+                value=subdomain
+            )
+
+            saved_assets.append({
+                "asset_id": asset.id,
+                "subdomain": asset.value
+            })
+
         return {
-            "message": "Subdomain discovery completed successfully",
+            "message": "Subdomain discovery and storage completed successfully",
             "target_id": target.id,
+            "total_subdomains": len(discovered_subdomains),
+            "total_assets_saved": len(saved_assets),
+            "saved_assets": saved_assets,
             "results": results
         }
 
@@ -71,3 +94,4 @@ def subdomain_discovery(
             status_code=502,
             detail=str(error)
         )
+
