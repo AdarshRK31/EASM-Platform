@@ -6,6 +6,7 @@ from app.models import target
 from app.routers.targets import router as targets_router
 from app.routers.dns import router as dns_router
 from app.routers.subdomains import router as subdomains_router
+from app.routers.http_probing import router as http_probing_router
 
 
 # Create database tables
@@ -22,8 +23,15 @@ app = FastAPI(
 
 # Include target registration routes
 app.include_router(targets_router)
+
+# Include DNS discovery routes
 app.include_router(dns_router)
+
+# Include subdomain discovery routes
 app.include_router(subdomains_router)
+
+# Include HTTP probing routes
+app.include_router(http_probing_router)
 
 
 # Root endpoint
