@@ -8,6 +8,7 @@ from app.services.http_probing import (
     run_httpx,
     normalize_httpx_results
 )
+from app.services.asset_storage import save_asset
 
 
 router = APIRouter(
@@ -16,6 +17,7 @@ router = APIRouter(
 )
 
 
+# Database session dependency
 def get_db():
     db = SessionLocal()
 
@@ -59,11 +61,38 @@ def http_probing(
             raw_results
         )
 
+        saved_assets = []
+
+        # Save each discovered live web service
+        for result in normalized_results:
+
+            port_value = result.get("port")
+
+            asset = save_asset(
+                db=db,
+                target_id=target.id,
+                asset_type="web_service",
+                value=result["url"],
+                ip_address=result.get("ip"),
+                port=int(port_value) if port_value else None,
+                protocol=result.get("scheme")
+            )
+
+            saved_assets.append({
+                "asset_id": asset.id,
+                "url": asset.value,
+                "ip_address": asset.ip_address,
+                "port": asset.port,
+                "protocol": asset.protocol
+            })
+
         return {
-            "message": "HTTP probing completed successfully",
+            "message": "HTTP probing and asset storage completed successfully",
             "target_id": target.id,
             "domain": target.domain,
             "total_live_services": len(normalized_results),
+            "total_assets_saved": len(saved_assets),
+            "saved_assets": saved_assets,
             "results": normalized_results
         }
 
