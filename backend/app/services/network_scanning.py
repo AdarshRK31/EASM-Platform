@@ -1,3 +1,5 @@
+
+import os
 import shutil
 import subprocess
 import tempfile
@@ -31,6 +33,13 @@ def run_nmap_scan(target: str, port: int) -> str:
     if target != "127.0.0.1":
         raise ValueError("Only the local lab target is allowed")
 
+    # Validate port input
+    if not isinstance(port, int) or isinstance(port, bool):
+        raise ValueError("Port must be an integer")
+
+    if port < 1 or port > 65535:
+        raise ValueError("Port must be between 1 and 65535")
+
     if port != 8080:
         raise ValueError("Only port 8080 is allowed in this test")
 
@@ -40,7 +49,7 @@ def run_nmap_scan(target: str, port: int) -> str:
     # Create a temporary directory for XML output
     with tempfile.TemporaryDirectory() as temp_dir:
 
-        xml_path = f"{temp_dir}/nmap_output.xml"
+        xml_path = os.path.join(temp_dir, "nmap_output.xml")
 
         # Build the Nmap command
         command = [
@@ -60,23 +69,72 @@ def run_nmap_scan(target: str, port: int) -> str:
                 check=False
             )
 
+            # Check Nmap execution status
             if result.returncode != 0:
                 raise RuntimeError(
-                    "Nmap scan failed: " + result.stderr.strip()
+                    f"Nmap failed with exit code {result.returncode}: "
+                    f"{result.stderr.strip()}"
+                )
+
+            # Check whether XML output exists
+            if not os.path.exists(xml_path):
+                raise RuntimeError(
+                    "Nmap did not generate an XML output file"
                 )
 
             # Read the generated XML file
             with open(xml_path, "r", encoding="utf-8") as file:
                 xml_output = file.read()
 
+            # Reject empty XML output
+            if not xml_output.strip():
+                raise RuntimeError(
+                    "Nmap generated an empty XML output"
+                )
+
+            # Validate XML structure
+            try:
+                root = ET.fromstring(xml_output)
+
+            except ET.ParseError as error:
+                raise RuntimeError(
+                    f"Nmap generated invalid XML: {error}"
+                )
+
+            if root.tag != "nmaprun":
+                raise RuntimeError(
+                    "Invalid Nmap XML document"
+                )
+
+            # Check whether Nmap completed successfully
+            finished = root.find("runstats/finished")
+
+            if finished is None:
+                raise RuntimeError(
+                    "Nmap scan did not finish successfully"
+                )
+
+            if finished.get("exit") != "success":
+                raise RuntimeError(
+                    "Nmap scan was not successful"
+                )
+
             return xml_output
 
         except subprocess.TimeoutExpired:
-            raise RuntimeError("Nmap scan timed out")
+            raise RuntimeError(
+                "Nmap scan timed out after 60 seconds"
+            )
 
         except FileNotFoundError:
-            raise RuntimeError("Nmap executable could not be started")
+            raise RuntimeError(
+                "Nmap executable could not be started"
+            )
 
+        except OSError as error:
+            raise RuntimeError(
+                f"Could not access Nmap output: {error}"
+            )
 
 
 def parse_nmap_xml(xml_output: str) -> List[Dict[str, object]]:
@@ -88,31 +146,48 @@ def parse_nmap_xml(xml_output: str) -> List[Dict[str, object]]:
         root = ET.fromstring(xml_output)
 
     except ET.ParseError as error:
-        raise ValueError(f"Invalid Nmap XML output: {error}")
+        raise ValueError(
+            f"Invalid Nmap XML output: {error}"
+        )
+
+    if root.tag != "nmaprun":
+        raise ValueError("Invalid Nmap XML document")
 
     hosts = []
 
     # Find every scanned host
     for host in root.findall("host"):
 
-        # Extract IP address
-        address_element = host.find("address")
+        # Extract all host addresses
+        address_elements = host.findall("address")
 
-        if address_element is None:
+        # Prefer IPv4, otherwise use the first available address
+        ip_address = None
+
+        for address in address_elements:
+            if address.get("addrtype") == "ipv4":
+                ip_address = address.get("addr")
+                break
+
+        if ip_address is None and address_elements:
+            ip_address = address_elements[0].get("addr")
+
+        if not ip_address:
             continue
 
-        ip_address = address_element.get("addr")
-
-        # Extract hostname
-        hostname_element = host.find(
+        # Extract all hostnames
+        hostname_elements = host.findall(
             "hostnames/hostname"
         )
 
-        hostname = (
-            hostname_element.get("name")
-            if hostname_element is not None
-            else None
-        )
+        hostnames = [
+            hostname.get("name")
+            for hostname in hostname_elements
+            if hostname.get("name")
+        ]
+
+        # Use the first hostname as the primary hostname
+        hostname = hostnames[0] if hostnames else None
 
         ports = []
 
@@ -122,6 +197,28 @@ def parse_nmap_xml(xml_output: str) -> List[Dict[str, object]]:
             state_element = port_element.find("state")
             service_element = port_element.find("service")
 
+            # Extract service details safely
+            service_name = None
+            product = None
+            version = None
+            method = None
+            confidence = None
+            cpe = []
+
+            if service_element is not None:
+
+                service_name = service_element.get("name")
+                product = service_element.get("product")
+                version = service_element.get("version")
+                method = service_element.get("method")
+                confidence = service_element.get("conf")
+
+                cpe = [
+                    element.text
+                    for element in service_element.findall("cpe")
+                    if element.text
+                ]
+
             ports.append({
                 "port": int(port_element.get("portid")),
                 "protocol": port_element.get("protocol"),
@@ -130,26 +227,18 @@ def parse_nmap_xml(xml_output: str) -> List[Dict[str, object]]:
                     if state_element is not None
                     else "unknown"
                 ),
-                "service": (
-                    service_element.get("name")
-                    if service_element is not None
-                    else None
-                ),
-                "product": (
-                    service_element.get("product")
-                    if service_element is not None
-                    else None
-                ),
-                "version": (
-                    service_element.get("version")
-                    if service_element is not None
-                    else None
-                )
+                "service": service_name,
+                "product": product,
+                "version": version,
+                "method": method,
+                "confidence": confidence,
+                "cpe": cpe
             })
 
         hosts.append({
             "ip_address": ip_address,
             "hostname": hostname,
+            "hostnames": hostnames,
             "ports": ports
         })
 
@@ -183,4 +272,4 @@ def scan_network_target(
         "hosts": hosts
     }
 
-    
+
