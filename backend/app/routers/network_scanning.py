@@ -1,3 +1,4 @@
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -22,6 +23,7 @@ def get_db():
     finally:
         db.close()
 
+
 @router.post("/scan")
 def scan_registered_target(
     target_id: int,
@@ -39,7 +41,7 @@ def scan_registered_target(
             detail="Target not found"
         )
 
-    # Run Nmap against the authorized local lab only
+    # Run Nmap against the local lab only
     try:
         results = scan_network_target(
             target="127.0.0.1",
@@ -52,40 +54,105 @@ def scan_registered_target(
             detail=str(error)
         )
 
-    # Save discovered network services
-    saved_assets = []
+    saved_asset_objects = []
+    skipped_hosts = []
 
-    for host in results["hosts"]:
+    try:
 
-        for port_info in host["ports"]:
+        # Process discovered hosts
+        for host in results["hosts"]:
 
-            asset = save_asset(
-                db=db,
-                target_id=target_id,
-                asset_type="network_service",
-                value=host["ip_address"],
-                ip_address=host["ip_address"],
-                port=port_info["port"],
-                protocol=port_info["protocol"]
+            host_status = host.get(
+                "host_status",
+                "unknown"
             )
+
+            # Skip hosts that are not confirmed up
+            if host_status != "up":
+
+                skipped_hosts.append({
+                    "ip_address": host["ip_address"],
+                    "host_status": host_status,
+                    "message": (
+                        "Host is not confirmed up. "
+                        "Existing assets were not modified."
+                    )
+                })
+
+                continue
+
+            # Process discovered ports
+            for port_info in host["ports"]:
+
+                asset = save_asset(
+                    db=db,
+                    target_id=target_id,
+                    asset_type="network_service",
+                    value=host["ip_address"],
+                    ip_address=host["ip_address"],
+                    port=port_info["port"],
+                    protocol=port_info["protocol"],
+                    port_state=port_info["state"],
+                    service_name=port_info["service"],
+                    product=port_info["product"],
+                    version=port_info["version"],
+                    detection_method=port_info["method"],
+                    detection_confidence=port_info["confidence"],
+                    cpe=port_info["cpe"]
+                )
+
+                saved_asset_objects.append({
+                    "asset": asset,
+                    "host_status": host_status,
+                    "port_info": port_info,
+                    "ip_address": host["ip_address"]
+                })
+
+        # Send pending database changes to PostgreSQL
+        # This also assigns IDs to newly created assets
+        db.flush()
+
+        # Prepare response data
+        saved_assets = []
+
+        for item in saved_asset_objects:
+
+            asset = item["asset"]
+            port_info = item["port_info"]
 
             saved_assets.append({
                 "asset_id": asset.id,
-                "ip_address": host["ip_address"],
+                "ip_address": item["ip_address"],
+                "host_status": item["host_status"],
                 "port": port_info["port"],
                 "protocol": port_info["protocol"],
                 "state": port_info["state"],
                 "service": port_info["service"],
                 "product": port_info["product"],
-                "version": port_info["version"]
+                "version": port_info["version"],
+                "detection_method": port_info["method"],
+                "detection_confidence": asset.detection_confidence,
+                "cpe": port_info["cpe"],
+                "asset_status": asset.status
             })
+
+        # Commit all scan changes together
+        db.commit()
+
+    except Exception:
+        # Roll back all uncommitted scan changes
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to store network scan results"
+        )
 
     return {
         "message": "Network scan completed successfully",
         "target_id": target_id,
         "total_hosts": results["total_hosts"],
         "total_ports": results["total_ports"],
-        "saved_assets": saved_assets
+        "saved_assets": saved_assets,
+        "skipped_hosts": skipped_hosts
     }
-
-    

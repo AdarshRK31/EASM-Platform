@@ -6,6 +6,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
     UniqueConstraint
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -62,6 +63,42 @@ class Asset(Base):
 
     protocol: Mapped[str | None] = mapped_column(
         String(20),
+        nullable=True
+    )
+
+    # Network scanning information
+    port_state: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True
+    )
+
+    service_name: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True
+    )
+
+    product: Mapped[str | None] = mapped_column(
+        String(150),
+        nullable=True
+    )
+
+    version: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True
+    )
+
+    detection_method: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True
+    )
+
+    detection_confidence: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True
+    )
+
+    cpe: Mapped[str | None] = mapped_column(
+        Text,
         nullable=True
     )
 

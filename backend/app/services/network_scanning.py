@@ -140,6 +140,7 @@ def run_nmap_scan(target: str, port: int) -> str:
 def parse_nmap_xml(xml_output: str) -> List[Dict[str, object]]:
     """
     Parse Nmap XML output and extract host and port information.
+    Includes host availability status.
     """
 
     try:
@@ -174,6 +175,15 @@ def parse_nmap_xml(xml_output: str) -> List[Dict[str, object]]:
 
         if not ip_address:
             continue
+
+        # Extract host availability
+        host_status_element = host.find("status")
+
+        host_status = (
+            host_status_element.get("state")
+            if host_status_element is not None
+            else "unknown"
+        )
 
         # Extract all hostnames
         hostname_elements = host.findall(
@@ -239,6 +249,7 @@ def parse_nmap_xml(xml_output: str) -> List[Dict[str, object]]:
             "ip_address": ip_address,
             "hostname": hostname,
             "hostnames": hostnames,
+            "host_status": host_status,
             "ports": ports
         })
 
@@ -271,5 +282,3 @@ def scan_network_target(
         "total_ports": total_ports,
         "hosts": hosts
     }
-
-

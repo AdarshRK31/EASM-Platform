@@ -59,12 +59,9 @@ The EASM platform follows a modular architecture consisting of a frontend, backe
 - Protect credentials and sensitive assessment data.
 - Record assessment activity for auditing.
 
-
-
 ## 5. Network Scanning Module
 
 The EASM platform uses Nmap for network service discovery and service/version identification.
-
 
 ### 5.1 Scanning Workflow
 
@@ -75,10 +72,11 @@ The EASM platform uses Nmap for network service discovery and service/version id
 5. Nmap performs TCP service and version detection using the `-sV` option.
 6. Nmap generates XML output containing host, address, hostname, port, and service information.
 7. The XML parser extracts and normalizes the discovered host and network service details.
-8. Service identification information, including product, version, detection method, confidence, and CPE identifiers, is collected.
-9. Discovered network services are stored in PostgreSQL through the asset storage service.
-10. Existing assets are updated with the latest observation instead of creating duplicate records.
-11. The API returns the scan summary and discovered network service information.
+8. Host availability information (`up`, `down`, or `unknown`) is extracted from Nmap XML.
+9. Service identification information, including product, version, detection method, confidence, and CPE identifiers, is collected.
+10. Discovered network services are stored in PostgreSQL through the asset storage service.
+11. Existing assets are updated with the latest observation instead of creating duplicate records.
+12. The API returns the scan summary, discovered services, asset status, and skipped-host information.
 
 **Current Implementation Note:**
 
@@ -93,6 +91,7 @@ The network scanning module uses:
 - XML output (`-oX`)
 - Service and version identification
 - Common Platform Enumeration (CPE) extraction
+- Host availability detection
 
 ### 5.3 Extracted Information
 
@@ -103,6 +102,7 @@ The parser extracts the following information:
 | IP address | Detected host IP address |
 | Hostname | Primary hostname |
 | Hostnames | All discovered hostnames |
+| Host status | Host availability reported by Nmap |
 | Port | Detected port number |
 | Protocol | Network protocol |
 | State | Port state |
@@ -113,7 +113,67 @@ The parser extracts the following information:
 | Confidence | Nmap service identification confidence |
 | CPE | Common Platform Enumeration identifier |
 
-### 5.4 Error Handling and Validation
+### 5.4 Port-State and Asset-Status Management
+
+The asset storage service maps Nmap port states to application-level asset statuses.
+
+| Nmap port state | Asset status |
+|---|---|
+| open | active |
+| closed | inactive |
+| filtered | unknown |
+| unfiltered | unknown |
+| open\|filtered | unknown |
+| closed\|filtered | unknown |
+
+This mapping prevents uncertain port states from being incorrectly classified as active or inactive.
+
+The asset model stores additional network service information:
+
+- Port state
+- Service name
+- Product
+- Version
+- Detection method
+- Detection confidence
+- CPE identifiers
+
+The asset storage service updates an existing asset when a matching record is found. Otherwise, it creates a new asset.
+
+### 5.5 Host Availability Handling
+
+The Nmap XML parser extracts host availability information.
+
+The network scanning router processes port information only when the host status is confirmed as `up`.
+
+Hosts reported as `down` or `unknown` are skipped.
+
+The router does not automatically mark previously discovered assets inactive when a host is missing or not confirmed up in the scan results.
+
+This prevents incomplete or uncertain scan results from incorrectly changing existing asset statuses.
+
+### 5.6 Database Transaction Management
+
+Database transaction handling is implemented through the network scanning router and asset storage service.
+
+The asset storage service:
+
+- Checks whether an asset already exists.
+- Updates an existing asset or creates a new one.
+- Adds changes to the current SQLAlchemy database session.
+- Does not independently commit database transactions.
+
+The network scanning router controls the transaction:
+
+1. Processes all discovered scan results.
+2. Calls `db.flush()` to send pending changes to PostgreSQL and obtain generated asset IDs.
+3. Prepares the API response.
+4. Calls `db.commit()` once to commit the transaction.
+5. Calls `db.rollback()` if an exception occurs before the transaction is committed.
+
+This allows all uncommitted asset changes from a scan to be handled as one transaction.
+
+### 5.7 Error Handling and Validation
 
 The scanning module includes:
 
@@ -125,8 +185,10 @@ The scanning module includes:
 - Missing XML output detection
 - Empty XML output detection
 - XML parsing and scan completion validation
+- Host availability handling
+- Database transaction error handling
 
-### 5.5 Current Safety Restrictions
+### 5.8 Current Safety Restrictions
 
 The current Nmap implementation is restricted to:
 
@@ -139,6 +201,8 @@ External targets are rejected by the scanning service.
 These restrictions are intentional during development. Authorized target-scope enforcement and configurable scanning will be implemented before enabling external assessments.
 
 ## 6. Network Scanning Testing
+
+### 6.1 Nmap Parser and Validation Tests
 
 The Nmap parser and validation module includes automated tests covering:
 
@@ -156,6 +220,61 @@ The Nmap parser and validation module includes automated tests covering:
 - Non-integer port rejection
 - External target rejection
 
-The current automated test suite contains 13 test cases, all of which have passed.
+**Result:** 13 tests passed.
 
-Testing also includes an actual Nmap service scan against the local Nginx Docker environment.
+### 6.2 Port-State Mapping Tests
+
+The port-state mapping checks cover all six supported Nmap port states:
+
+- Open
+- Closed
+- Filtered
+- Unfiltered
+- Open|filtered
+- Closed|filtered
+
+**Result:** 6 checks passed.
+
+### 6.3 PostgreSQL Storage Tests
+
+Database tests verify that the six supported port states are stored with their expected asset statuses.
+
+Synthetic test records are removed after successful testing.
+
+**Result:** 6 database checks passed.
+
+### 6.4 API and Integration Testing
+
+The network scanning API was tested through FastAPI Swagger documentation.
+
+The local Nginx lab returned:
+
+| Field | Observed result |
+|---|---|
+| HTTP response | 200 OK |
+| Host | 127.0.0.1 |
+| Host status | up |
+| Port | 8080 |
+| Protocol | TCP |
+| Port state | open |
+| Service | HTTP |
+| Product | Nginx |
+| Version | 1.31.10 |
+| Detection confidence | 10 |
+| Asset ID | 8 |
+| Asset status | active |
+
+PostgreSQL verification confirmed that the discovered service information was stored successfully.
+
+Repeated scanning updated the existing asset record rather than creating a duplicate.
+
+### 6.5 Overall Testing Results
+
+| Test category | Tests/checks | Result |
+|---|---:|---|
+| Nmap parser and validation | 13 | Passed |
+| Port-state mapping | 6 | Passed |
+| PostgreSQL storage | 6 | Passed |
+| **Total** | **25** | **Passed** |
+
+The current implementation has been verified against the local Docker-based Nginx lab. External target scanning and broader assessment capabilities remain part of future development.
