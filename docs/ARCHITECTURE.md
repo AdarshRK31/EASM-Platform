@@ -278,3 +278,136 @@ Repeated scanning updated the existing asset record rather than creating a dupli
 | **Total** | **25** | **Passed** |
 
 The current implementation has been verified against the local Docker-based Nginx lab. External target scanning and broader assessment capabilities remain part of future development.
+
+
+
+## 7. Unified External Asset Discovery
+
+### 7.1 Overview
+
+The unified discovery module coordinates the existing subdomain discovery, DNS discovery, HTTP probing, and asset storage services through a single workflow.
+
+The objective is to provide one API endpoint that executes multiple discovery modules and returns a consolidated assessment response.
+
+### 7.2 Discovery Workflow
+
+The unified discovery workflow consists of the following stages:
+
+1. Subdomain Discovery
+   - Uses Subfinder to discover subdomains.
+   - Filters discovered hostnames against the registered root domain.
+   - Stores valid subdomains in the asset inventory.
+
+2. DNS Discovery
+   - Performs DNS record discovery for the root domain and discovered subdomains.
+   - Collects supported DNS records.
+   - Stores DNS information in the asset inventory.
+
+3. HTTP Probing
+   - Attempts HTTP and HTTPS probing for the root domain and discovered subdomains.
+   - Normalizes HTTP probing results.
+   - Filters returned hostnames against the registered domain scope.
+   - Stores identified web services.
+
+4. Database Transaction
+   - Flushes pending asset changes.
+   - Retrieves generated asset IDs.
+   - Commits successful changes in one database transaction.
+   - Rolls back the transaction if an unexpected error occurs.
+
+### 7.3 Authorized Scope Validation
+
+The discovery orchestrator includes an authorized-scope validation function.
+
+The function accepts:
+- The registered root domain.
+- Hostnames belonging to that root domain.
+
+It rejects unrelated hostnames, including deceptive suffix matches such as `evil-example.com` and hostnames such as `example.com.attacker.org`.
+
+The unified API also checks whether the target exists and whether authorization has been confirmed before starting the workflow.
+
+**Important:** Authorization confirmation is an application-level check. It does not independently establish legal ownership or permission to scan a target.
+
+### 7.4 Unified API Endpoint
+
+The discovery workflow is exposed through the following endpoint:
+
+| Property | Value |
+|---|---|
+| HTTP method | POST |
+| Endpoint | `/discovery/run` |
+| Parameter | `target_id` |
+| Parameter type | Integer |
+| Successful response | 200 OK |
+| Missing target | 404 Not Found |
+| Authorization not confirmed | 403 Forbidden |
+
+Example request:
+
+`POST /discovery/run?target_id=1`
+
+The response contains:
+- Target ID and root domain.
+- Subdomain discovery results.
+- DNS discovery results.
+- HTTP probing results.
+- Total assets saved.
+- Saved asset details.
+- Module execution errors.
+
+### 7.5 Error Handling
+
+The unified discovery workflow supports partial module failures.
+
+A failure in an individual discovery module is recorded in the response, allowing the remaining modules to continue where possible.
+
+Unexpected errors outside the individual module handlers trigger database rollback.
+
+The API returns appropriate HTTP errors for missing targets, unconfirmed authorization, and unexpected execution failures.
+
+### 7.6 Automated Testing
+
+The unified discovery implementation was tested using Python `unittest` and mocked dependencies.
+
+#### 7.6.1 Discovery Orchestrator Tests
+
+Three tests were executed:
+
+- Authorized scope validation.
+- Complete discovery workflow.
+- Database rollback on unexpected failure.
+
+**Result:** 3 tests passed.
+
+#### 7.6.2 Unified Discovery API Tests
+
+Three API integration tests were executed:
+
+- Successful discovery request.
+- Unauthorized target rejection.
+- Target not found handling.
+
+**Result:** 3 tests passed.
+
+#### 7.6.3 Combined Test Results
+
+| Test category | Tests | Result |
+|---|---:|---|
+| Discovery orchestrator | 3 | Passed |
+| Unified discovery API | 3 | Passed |
+| **Total** | **6** | **Passed** |
+
+All six tests passed successfully.
+
+The tests use mocked discovery functions and a mocked database session. They verify application logic and API behavior without performing real external discovery or modifying PostgreSQL records.
+
+### 7.7 Current Implementation Limitations
+
+- External discovery has not yet been validated against an explicitly authorized production target.
+- The Nmap network scanning module remains restricted to the local Docker lab.
+- The unified workflow currently coordinates subdomain, DNS, and HTTP discovery; Nmap scanning is not yet part of this orchestrator.
+- Authorization confirmation is currently an application-level flag and requires stronger scope enforcement before production use.
+- Continuous monitoring, scheduled discovery, CVE correlation, and automated alerting remain future development tasks.
+
+

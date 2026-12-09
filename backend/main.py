@@ -9,6 +9,7 @@ from app.routers.subdomains import router as subdomains_router
 from app.routers.http_probing import router as http_probing_router
 from app.routers.assets import router as assets_router
 from app.routers.network_scanning import router as network_scanning_router
+from app.routers.discovery import router as discovery_router
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -37,6 +38,7 @@ app.include_router(http_probing_router)
 app.include_router(assets_router)
 # Include network scanning routes
 app.include_router(network_scanning_router)
+app.include_router(discovery_router)
 
 
 # Root endpoint
