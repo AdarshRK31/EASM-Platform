@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from app.models.asset import Asset
+from app.models.asset_history import AssetHistory
 
 
 def save_asset(
@@ -25,12 +26,15 @@ def save_asset(
     """
     Save a discovered asset or update its existing record.
 
-    Handles network port states and service information.
+    Records changes to important asset properties in AssetHistory.
     Does not commit the transaction.
     The calling function controls commit and rollback.
     """
 
-    # Validate port state
+    # -------------------------------------------------
+    # 1. VALIDATE PORT STATE
+    # -------------------------------------------------
+
     valid_port_states = {
         "open",
         "closed",
@@ -46,7 +50,10 @@ def save_asset(
         if port_state not in valid_port_states:
             raise ValueError("Invalid Nmap port state")
 
-    # Determine asset status from port state
+    # -------------------------------------------------
+    # 2. DETERMINE ASSET STATUS
+    # -------------------------------------------------
+
     status_mapping = {
         "open": "active",
         "closed": "inactive",
@@ -62,17 +69,10 @@ def save_asset(
         else None
     )
 
-    # Find existing asset
-    existing_asset = db.query(Asset).filter(
-        Asset.target_id == target_id,
-        Asset.asset_type == asset_type,
-        Asset.value == value,
-        Asset.port == port
-    ).first()
+    # -------------------------------------------------
+    # 3. VALIDATE DETECTION CONFIDENCE
+    # -------------------------------------------------
 
-    current_time = datetime.now(timezone.utc)
-
-    # Convert confidence to integer
     if detection_confidence is not None:
         try:
             detection_confidence = int(detection_confidence)
@@ -87,50 +87,94 @@ def save_asset(
                 "Invalid Nmap detection confidence"
             )
 
-    # Convert CPE list into newline-separated text
+    # -------------------------------------------------
+    # 4. CONVERT CPE LIST TO TEXT
+    # -------------------------------------------------
+
     cpe_value = (
         "\n".join(cpe)
         if cpe is not None
         else None
     )
 
+    # -------------------------------------------------
+    # 5. FIND EXISTING ASSET
+    # -------------------------------------------------
+
+    existing_asset = db.query(Asset).filter(
+        Asset.target_id == target_id,
+        Asset.asset_type == asset_type,
+        Asset.value == value,
+        Asset.port == port
+    ).first()
+
+    current_time = datetime.now(timezone.utc)
+
+    # -------------------------------------------------
+    # 6. UPDATE EXISTING ASSET AND RECORD HISTORY
+    # -------------------------------------------------
+
     if existing_asset:
 
+        # Update last seen timestamp
         existing_asset.last_seen = current_time
 
-        if asset_status is not None:
-            existing_asset.status = asset_status
+        # Fields eligible for update and history tracking
+        updates = {
+            "status": asset_status,
+            "ip_address": ip_address,
+            "protocol": protocol,
+            "port_state": port_state,
+            "service_name": service_name,
+            "product": product,
+            "version": version,
+            "detection_method": detection_method,
+            "detection_confidence": detection_confidence,
+            "cpe": cpe_value
+        }
 
-        if ip_address is not None:
-            existing_asset.ip_address = ip_address
+        for field_name, new_value in updates.items():
 
-        if protocol is not None:
-            existing_asset.protocol = protocol
+            # Ignore fields not provided by the caller
+            if new_value is None:
+                continue
 
-        if port_state is not None:
-            existing_asset.port_state = port_state
+            previous_value = getattr(
+                existing_asset,
+                field_name
+            )
 
-        if service_name is not None:
-            existing_asset.service_name = service_name
+            # Record history only when the value changes
+            if previous_value != new_value:
 
-        if product is not None:
-            existing_asset.product = product
+                history_record = AssetHistory(
+                    asset_id=existing_asset.id,
+                    target_id=existing_asset.target_id,
+                    change_type="field_updated",
+                    field_name=field_name,
+                    previous_value=(
+                        str(previous_value)
+                        if previous_value is not None
+                        else None
+                    ),
+                    new_value=str(new_value)
+                )
 
-        if version is not None:
-            existing_asset.version = version
+                db.add(history_record)
 
-        if detection_method is not None:
-            existing_asset.detection_method = detection_method
-
-        if detection_confidence is not None:
-            existing_asset.detection_confidence = detection_confidence
-
-        if cpe is not None:
-            existing_asset.cpe = cpe_value
+                # Update the current asset
+                setattr(
+                    existing_asset,
+                    field_name,
+                    new_value
+                )
 
         return existing_asset
 
-    # Create new asset
+    # -------------------------------------------------
+    # 7. CREATE NEW ASSET
+    # -------------------------------------------------
+
     new_asset = Asset(
         target_id=target_id,
         asset_type=asset_type,

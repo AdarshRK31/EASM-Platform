@@ -411,3 +411,87 @@ The tests use mocked discovery functions and a mocked database session. They ver
 - Continuous monitoring, scheduled discovery, CVE correlation, and automated alerting remain future development tasks.
 
 
+
+# 8. Asset Inventory Enhancement
+
+## 8.1 Overview
+
+The Asset Inventory module manages discovered assets and provides filtering, sorting, pagination, and asset change tracking.
+
+## 8.2 Asset Change History
+
+An asset_history database table records changes to existing assets.
+
+Recorded information includes:
+- Asset ID
+- Target ID
+- Change type
+- Field name
+- Previous value
+- New value
+- Observation timestamp
+
+New assets do not generate history records. History is created when an existing asset's tracked field changes.
+
+## 8.3 Asset History API
+
+Endpoint:
+
+GET /assets/{asset_id}/history
+
+Features:
+- Retrieves asset change history.
+- Supports pagination using skip and limit.
+- Returns 404 when the asset does not exist.
+- Sorts history records by observation timestamp, newest first.
+
+## 8.4 Asset Inventory Filtering
+
+Endpoint:
+
+GET /assets/
+
+Supported filters:
+- target_id
+- asset_type
+- status
+- port_state
+
+Multiple filters can be combined.
+
+## 8.5 Sorting
+
+Supported sorting fields:
+- id
+- discovered_at
+- last_seen
+
+Supported sorting orders:
+- asc
+- desc
+
+Invalid sorting fields and orders return HTTP 400.
+
+## 8.6 Pagination
+
+The inventory API supports:
+- skip: number of records to skip.
+- limit: number of records to return.
+
+The maximum limit is 100.
+
+The response includes total matching assets and the number of returned records.
+
+## 8.7 Automated Testing
+
+Asset-related tests cover:
+- Asset creation and updates.
+- Asset deduplication.
+- Port-state status mapping.
+- Asset history creation.
+- PostgreSQL history persistence.
+- History API retrieval and pagination validation.
+- Inventory filtering and sorting.
+- Invalid parameters.
+
+Combined test result: 23 tests passed.
