@@ -6,6 +6,7 @@ from app.database.connection import SessionLocal
 from app.models.asset import Asset
 from app.models.vulnerability import Vulnerability
 from app.services.cve_analysis import analyze_asset_cves
+from app.services.risk_prioritization import calculate_risk_score
 
 
 router = APIRouter(
@@ -159,6 +160,97 @@ def get_vulnerabilities_by_asset(
         "limit": limit,
         "returned_records": len(findings),
         "vulnerabilities": findings
+    }
+
+
+
+# Retrieve vulnerabilities sorted by calculated risk
+@router.get("/prioritized")
+def get_prioritized_vulnerabilities(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=10, ge=1, le=100),
+    priority: str | None = None,
+    db: Session = Depends(get_db)
+):
+    valid_priorities = [
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW"
+    ]
+
+    if priority and priority.upper() not in valid_priorities:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid priority. Use CRITICAL, HIGH, MEDIUM, or LOW."
+        )
+
+    # Retrieve vulnerabilities with their associated assets
+    records = (
+        db.query(Vulnerability, Asset)
+        .join(
+            Asset,
+            Vulnerability.asset_id == Asset.id
+        )
+        .all()
+    )
+
+    prioritized_findings = []
+
+    # Calculate risk for every finding
+    for finding, asset in records:
+
+        risk = calculate_risk_score(
+            cvss_score=finding.cvss_score,
+            match_confidence=finding.match_confidence,
+            asset_status=asset.status,
+            port_state=asset.port_state
+        )
+
+        # Apply optional priority filter
+        if priority and risk["priority"] != priority.upper():
+            continue
+
+        prioritized_findings.append({
+            "id": finding.id,
+            "asset_id": asset.id,
+            "asset_value": asset.value,
+            "cve_id": finding.cve_id,
+            "description": finding.description,
+            "cvss_score": finding.cvss_score,
+            "cvss_severity": finding.cvss_severity,
+            "match_confidence": finding.match_confidence,
+            "finding_status": finding.finding_status,
+            "risk_score": risk["risk_score"],
+            "priority": risk["priority"],
+            "risk_factors": {
+                "confidence_weight": risk["confidence_weight"],
+                "asset_weight": risk["asset_weight"],
+                "exposure_weight": risk["exposure_weight"]
+            },
+            "risk_explanation": risk["explanation"]
+        })
+
+    # Sort by highest risk first
+    prioritized_findings.sort(
+        key=lambda item: item["risk_score"],
+        reverse=True
+    )
+
+    total = len(prioritized_findings)
+
+    # Apply pagination after sorting
+    paginated_findings = prioritized_findings[
+        skip:skip + limit
+    ]
+
+    return {
+        "total_vulnerabilities": total,
+        "skip": skip,
+        "limit": limit,
+        "returned_records": len(paginated_findings),
+        "priority_filter": priority.upper() if priority else None,
+        "vulnerabilities": paginated_findings
     }
 
 
