@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 
 from app.database.connection import Base, engine
-from app.models import target, asset, asset_history
+from app.models import target, asset, asset_history, vulnerability
 from app.routers.targets import router as targets_router
 from app.routers.dns import router as dns_router
 from app.routers.subdomains import router as subdomains_router
@@ -10,6 +10,7 @@ from app.routers.http_probing import router as http_probing_router
 from app.routers.assets import router as assets_router
 from app.routers.network_scanning import router as network_scanning_router
 from app.routers.discovery import router as discovery_router
+from app.models.vulnerability import Vulnerability
 
 # Create database tables
 Base.metadata.create_all(bind=engine)

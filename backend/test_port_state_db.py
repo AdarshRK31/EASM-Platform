@@ -43,6 +43,9 @@ try:
     print("\nAll database storage tests passed!")
 
 finally:
+    # Flush pending ORM changes before bulk deletion
+    db.flush()
+
     # Remove only the synthetic test records
     db.query(Asset).filter(
         Asset.target_id == 2,

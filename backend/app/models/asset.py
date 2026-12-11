@@ -97,9 +97,32 @@ class Asset(Base):
         nullable=True
     )
 
+    # Software identification and package information
+    vendor: Mapped[str | None] = mapped_column(
+        String(150),
+        nullable=True
+    )
+
+    package_name: Mapped[str | None] = mapped_column(
+        String(150),
+        nullable=True
+    )
+
+    package_version: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True
+    )
+
+    # CPE identification status
     cpe: Mapped[str | None] = mapped_column(
         Text,
         nullable=True
+    )
+
+    cpe_status: Mapped[str] = mapped_column(
+        String(30),
+        default="unmapped",
+        nullable=False
     )
 
     status: Mapped[str] = mapped_column(
