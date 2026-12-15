@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.database.connection import SessionLocal
+from app.database.connection import get_db
 from app.models.asset import Asset
 from app.models.vulnerability import Vulnerability
 from app.services.cve_analysis import analyze_asset_cves
@@ -13,17 +13,6 @@ router = APIRouter(
     prefix="/vulnerabilities",
     tags=["Vulnerability Management"]
 )
-
-
-# Database session dependency
-def get_db():
-    db = SessionLocal()
-
-    try:
-        yield db
-    finally:
-        db.close()
-
 
 # Trigger CVE analysis for an asset
 @router.post("/assets/{asset_id}/analyze")

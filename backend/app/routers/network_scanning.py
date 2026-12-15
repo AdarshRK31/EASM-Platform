@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.database.connection import SessionLocal
+from app.database.connection import get_db
 from app.models.target import Target
 from app.services.network_scanning import scan_network_target
 from app.services.asset_storage import save_asset
@@ -12,17 +12,6 @@ router = APIRouter(
     prefix="/network-scanning",
     tags=["Network Scanning"]
 )
-
-
-# Database session dependency
-def get_db():
-    db = SessionLocal()
-
-    try:
-        yield db
-    finally:
-        db.close()
-
 
 @router.post("/scan")
 def scan_registered_target(

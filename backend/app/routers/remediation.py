@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.database.connection import SessionLocal
+from app.database.connection import get_db
 from app.models.asset import Asset
 from app.models.vulnerability import Vulnerability
 from app.services.remediation_service import generate_remediation
@@ -12,16 +12,6 @@ router = APIRouter(
     prefix="/remediation",
     tags=["Remediation Management"]
 )
-
-
-# Database session dependency
-def get_db():
-    db = SessionLocal()
-
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 # Generate remediation recommendations for a vulnerability

@@ -42,6 +42,24 @@ engine = create_engine(
     pool_pre_ping=True
 )
 
+# Separate database engine for automated tests
+TEST_DATABASE_URL = DATABASE_URL.set(
+    database="easm_test_db"
+)
+
+test_engine = create_engine(
+    TEST_DATABASE_URL,
+    pool_pre_ping=True
+)
+
+TestSessionLocal = sessionmaker(
+    bind=test_engine,
+    autoflush=False,
+    autocommit=False
+)
+
+
+
 
 # Create database sessions
 SessionLocal = sessionmaker(
@@ -54,3 +72,22 @@ SessionLocal = sessionmaker(
 # Base class for database models
 class Base(DeclarativeBase):
     pass
+
+# Centralized database dependency
+def get_db():
+    db = SessionLocal()
+
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+# Separate database dependency for automated tests
+def get_test_db():
+    db = TestSessionLocal()
+
+    try:
+        yield db
+    finally:
+        db.close()

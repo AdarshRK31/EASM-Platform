@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.database.connection import SessionLocal
+from app.database.connection import get_db
 from app.models.target import Target
 from app.services.http_probing import (
     run_httpx,
@@ -15,17 +15,6 @@ router = APIRouter(
     prefix="/http-probing",
     tags=["HTTP Probing"]
 )
-
-
-# Database session dependency
-def get_db():
-    db = SessionLocal()
-
-    try:
-        yield db
-    finally:
-        db.close()
-
 
 @router.post("/scan")
 def http_probing(

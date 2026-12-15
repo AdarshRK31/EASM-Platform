@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.database.connection import SessionLocal
+from app.database.connection import get_db
 from app.models.asset import Asset
 from app.models.asset_history import AssetHistory
 
@@ -11,17 +11,6 @@ router = APIRouter(
     prefix="/assets",
     tags=["Asset Inventory"]
 )
-
-
-# Database session dependency
-def get_db():
-    db = SessionLocal()
-
-    try:
-        yield db
-    finally:
-        db.close()
-
 
 
 # Retrieve assets with filtering, sorting and pagination

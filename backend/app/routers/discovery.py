@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.database.connection import SessionLocal
+from app.database.connection import get_db
 from app.models.target import Target
 from app.services.discovery_orchestrator import run_discovery
 
@@ -11,16 +11,6 @@ router = APIRouter(
     prefix="/discovery",
     tags=["Unified Discovery"]
 )
-
-
-def get_db():
-    db = SessionLocal()
-
-    try:
-        yield db
-    finally:
-        db.close()
-
 
 @router.post("/run")
 def start_discovery(

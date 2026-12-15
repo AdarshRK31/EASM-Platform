@@ -3,6 +3,7 @@ from fastapi import FastAPI
 
 from app.database.connection import Base, engine
 from app.models import target, asset, asset_history, vulnerability
+
 from app.routers.targets import router as targets_router
 from app.routers.dns import router as dns_router
 from app.routers.subdomains import router as subdomains_router
@@ -12,9 +13,13 @@ from app.routers.network_scanning import router as network_scanning_router
 from app.routers.discovery import router as discovery_router
 from app.routers.vulnerabilities import router as vulnerabilities_router
 from app.routers.remediation import router as remediation_router
+from app.routers.reports import router as reports_router
 
-# Create database tables
-Base.metadata.create_all(bind=engine)
+
+# Explicit database initialization.
+# This function is not executed automatically during application import.
+def initialize_database():
+    Base.metadata.create_all(bind=engine)
 
 
 # Create the FastAPI application
@@ -25,24 +30,17 @@ app = FastAPI(
 )
 
 
-# Include target registration routes
+# Register API routers
 app.include_router(targets_router)
-
-# Include DNS discovery routes
 app.include_router(dns_router)
-
-# Include subdomain discovery routes
 app.include_router(subdomains_router)
-
-# Include HTTP probing routes
 app.include_router(http_probing_router)
-# Include asset inventory routes
 app.include_router(assets_router)
-# Include network scanning routes
 app.include_router(network_scanning_router)
 app.include_router(discovery_router)
 app.include_router(vulnerabilities_router)
 app.include_router(remediation_router)
+app.include_router(reports_router)
 
 
 # Root endpoint

@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.database.connection import SessionLocal
+from app.database.connection import get_db
 from app.models.target import Target
 from app.services.subdomain_discovery import discover_subdomains
 from app.services.asset_storage import save_asset
@@ -13,17 +13,6 @@ router = APIRouter(
     prefix="/subdomains",
     tags=["Subdomain Discovery"]
 )
-
-
-# Database session dependency
-def get_db():
-    db = SessionLocal()
-
-    try:
-        yield db
-    finally:
-        db.close()
-
 
 # Subdomain discovery endpoint
 @router.post("/discover")
