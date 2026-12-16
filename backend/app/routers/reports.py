@@ -137,13 +137,32 @@ def generate_target_pdf_report(
 
         vulnerability_records.append(finding_record)
 
-        # Calculate platform-specific risk.
-        risk = calculate_risk_score(
-            cvss_score=finding.cvss_score,
-            match_confidence=finding.match_confidence,
-            asset_status=asset.status,
-            port_state=asset.port_state
-        )
+        # Calculate platform-specific risk safely.
+        try:
+            risk = calculate_risk_score(
+                cvss_score=finding.cvss_score,
+                match_confidence=finding.match_confidence,
+                asset_status=asset.status,
+                port_state=asset.port_state
+            )
+
+        except ValueError as error:
+            risk = {
+                "risk_score": None,
+                "priority": "UNASSESSED",
+                "confidence_weight": None,
+                "asset_weight": None,
+                "exposure_weight": None,
+                "finding_status": "potential",
+                "assessment_status": "UNASSESSED",
+                "assessment_issues": [
+                    f"Invalid assessment data: {error}"
+                ],
+                "explanation": (
+                    "Risk could not be calculated because "
+                    "assessment metadata is invalid."
+                )
+            }
 
         prioritized_findings.append({
             "id": finding.id,
@@ -157,6 +176,8 @@ def generate_target_pdf_report(
             "finding_status": finding.finding_status,
             "risk_score": risk["risk_score"],
             "priority": risk["priority"],
+            "assessment_status": risk["assessment_status"],
+            "assessment_issues": risk["assessment_issues"],
             "risk_factors": {
                 "confidence_weight": risk["confidence_weight"],
                 "asset_weight": risk["asset_weight"],
@@ -165,17 +186,37 @@ def generate_target_pdf_report(
             "risk_explanation": risk["explanation"],
         })
 
-        # Generate recommendations using existing service.
-        remediation = generate_remediation(
-            cve_id=finding.cve_id,
-            cvss_severity=finding.cvss_severity,
-            cvss_score=finding.cvss_score,
-            match_confidence=finding.match_confidence,
-            finding_status=finding.finding_status,
-            description=finding.description,
-            references=finding.references,
-            weaknesses=finding.weaknesses
-        )
+                # Generate recommendations safely.
+        try:
+            remediation = generate_remediation(
+                cve_id=finding.cve_id,
+                cvss_severity=finding.cvss_severity,
+                cvss_score=finding.cvss_score,
+                match_confidence=finding.match_confidence,
+                finding_status=finding.finding_status,
+                description=finding.description,
+                references=finding.references,
+                weaknesses=finding.weaknesses
+            )
+
+        except ValueError:
+            remediation = {
+                "recommendations": [
+                    "Manual review required.",
+                    "Remediation recommendations could not be "
+                    "generated because vulnerability metadata "
+                    "is incomplete or invalid.",
+                    "Verify the CVE ID, CVSS score, severity, "
+                    "match confidence and finding status."
+                ],
+                "advisory_references": finding.references or [],
+                "verification_required": True,
+                "disclaimer": (
+                    "Automated remediation was unavailable due "
+                    "to incomplete or invalid metadata. "
+                    "Manual validation is required."
+                )
+            }
 
         remediation_records.append({
             "finding_id": f"VULN-{finding.id:03d}",
@@ -192,9 +233,13 @@ def generate_target_pdf_report(
             "disclaimer": remediation["disclaimer"],
         })
 
-    # 7. Sort findings by highest risk first.
+    # 7. Sort assessed findings by highest risk first.
+    # Keep unassessed findings at the bottom.
     prioritized_findings.sort(
-        key=lambda item: item["risk_score"],
+        key=lambda item: (
+            item["risk_score"] is not None,
+            item["risk_score"] or 0
+        ),
         reverse=True
     )
 

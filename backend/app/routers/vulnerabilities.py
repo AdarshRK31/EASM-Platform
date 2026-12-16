@@ -165,13 +165,14 @@ def get_prioritized_vulnerabilities(
         "CRITICAL",
         "HIGH",
         "MEDIUM",
-        "LOW"
+        "LOW",
+         "UNASSESSED"
     ]
 
     if priority and priority.upper() not in valid_priorities:
         raise HTTPException(
             status_code=400,
-            detail="Invalid priority. Use CRITICAL, HIGH, MEDIUM, or LOW."
+            detail="Invalid priority. Use CRITICAL, HIGH, MEDIUM, LOW, or UNASSESSED."
         )
 
     # Retrieve vulnerabilities with their associated assets
@@ -212,6 +213,8 @@ def get_prioritized_vulnerabilities(
             "finding_status": finding.finding_status,
             "risk_score": risk["risk_score"],
             "priority": risk["priority"],
+            "assessment_status": risk["assessment_status"],
+            "assessment_issues": risk["assessment_issues"],
             "risk_factors": {
                 "confidence_weight": risk["confidence_weight"],
                 "asset_weight": risk["asset_weight"],
@@ -220,9 +223,13 @@ def get_prioritized_vulnerabilities(
             "risk_explanation": risk["explanation"]
         })
 
-    # Sort by highest risk first
+    # Sort assessed findings by highest risk first.
+    # Keep unassessed findings at the bottom.
     prioritized_findings.sort(
-        key=lambda item: item["risk_score"],
+        key=lambda item: (
+            item["risk_score"] is not None,
+            item["risk_score"] or 0
+        ),
         reverse=True
     )
 

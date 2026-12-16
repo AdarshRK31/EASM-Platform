@@ -130,3 +130,65 @@ def test_generate_pdf_with_asset_and_vulnerability(client, db_session):
     assert "Synthetic vulnerability" in pdf_text
 
 
+
+def test_pdf_generation_with_missing_cvss(client, db_session):
+    # Create an authorized synthetic target.
+    target = Target(
+        domain="easm-missing-cvss.example.com",
+        authorization_confirmed=True
+    )
+
+    db_session.add(target)
+    db_session.flush()
+
+    # Create a synthetic asset.
+    asset = Asset(
+        target_id=target.id,
+        asset_type="network_service",
+        value="127.0.0.1:8080",
+        ip_address="127.0.0.1",
+        port=8080,
+        protocol="tcp",
+        port_state="open",
+        service_name="http",
+        product="Test Web Server",
+        version="1.0",
+        status="active"
+    )
+
+    db_session.add(asset)
+    db_session.flush()
+
+    # Create a vulnerability with missing CVSS data.
+    vulnerability = Vulnerability(
+        asset_id=asset.id,
+        cve_id="TEST-CVE-MISSING-001",
+        description="Synthetic finding with missing CVSS score.",
+        cvss_version=None,
+        cvss_score=None,
+        cvss_severity=None,
+        match_confidence="high",
+        finding_status="potential"
+    )
+
+    db_session.add(vulnerability)
+    db_session.commit()
+
+    # Generate the PDF through the actual API.
+    response = client.get(
+        f"/reports/targets/{target.id}/pdf"
+    )
+
+    assert response.status_code == 200
+    assert response.content.startswith(b"%PDF-")
+
+    # Verify the generated PDF contains the finding.
+    pdf_reader = PdfReader(BytesIO(response.content))
+
+    pdf_text = "\n".join(
+        page.extract_text() or ""
+        for page in pdf_reader.pages
+    )
+
+    assert "TEST-CVE-MISSING-001" in pdf_text
+    assert "Synthetic finding with missing CVSS score" in pdf_text
