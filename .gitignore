@@ -42,3 +42,6 @@ scan-results/
 *.tmp
 *.bak
 backend/nmap_scan.xml
+
+# Local backup files
+*.backup

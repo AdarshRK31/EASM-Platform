@@ -3,10 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
-from app.models.target import Target, TargetCreate
+from app.models.target import Target, TargetCreate, classify_target
 
 
-# Create a router for target-related endpoints
 router = APIRouter(
     prefix="/targets",
     tags=["Targets"]
@@ -19,8 +18,7 @@ def register_target(
     target: TargetCreate,
     db: Session = Depends(get_db)
 ):
-
-    # Check whether the domain already exists
+    # Check whether the target already exists
     existing_target = db.query(Target).filter(
         Target.domain == target.domain
     ).first()
@@ -31,9 +29,13 @@ def register_target(
             detail="This target is already registered"
         )
 
+    # Automatically classify the target
+    target_type = classify_target(target.domain)
+
     # Create a new database record
     new_target = Target(
         domain=target.domain,
+        target_type=target_type,
         authorization_confirmed=target.authorization_confirmed
     )
 
@@ -46,6 +48,7 @@ def register_target(
         "target": {
             "id": new_target.id,
             "domain": new_target.domain,
+            "target_type": new_target.target_type,
             "authorization_confirmed": new_target.authorization_confirmed,
             "created_at": new_target.created_at
         }
@@ -64,6 +67,7 @@ def get_targets(db: Session = Depends(get_db)):
             {
                 "id": target.id,
                 "domain": target.domain,
+                "target_type": target.target_type,
                 "authorization_confirmed": target.authorization_confirmed,
                 "created_at": target.created_at
             }
@@ -79,26 +83,23 @@ def get_target(
     db: Session = Depends(get_db)
 ):
 
-    # Search for the target in PostgreSQL
     target = db.query(Target).filter(
         Target.id == target_id
     ).first()
 
-    # Return an error if the target does not exist
     if target is None:
         raise HTTPException(
             status_code=404,
             detail="Target not found"
         )
 
-    # Return the target details
     return {
         "id": target.id,
         "domain": target.domain,
+        "target_type": target.target_type,
         "authorization_confirmed": target.authorization_confirmed,
         "created_at": target.created_at
     }
-
 
 
 # Delete a registered target
@@ -108,31 +109,27 @@ def delete_target(
     db: Session = Depends(get_db)
 ):
 
-    # Find the target in PostgreSQL
     target = db.query(Target).filter(
         Target.id == target_id
     ).first()
 
-    # Check whether the target exists
     if target is None:
         raise HTTPException(
             status_code=404,
             detail="Target not found"
         )
 
-    # Store the domain before deletion
     deleted_domain = target.domain
+    deleted_target_type = target.target_type
 
-    # Delete the target
     db.delete(target)
     db.commit()
 
     return {
         "message": "Target deleted successfully",
-        "deleted_target": deleted_domain
+        "deleted_target": deleted_domain,
+        "target_type": deleted_target_type
     }
-
-
 
 
 # Update an existing target
@@ -143,7 +140,6 @@ def update_target(
     db: Session = Depends(get_db)
 ):
 
-    # Find the existing target
     target = db.query(Target).filter(
         Target.id == target_id
     ).first()
@@ -154,7 +150,7 @@ def update_target(
             detail="Target not found"
         )
 
-    # Check whether another target already uses this domain
+    # Check for duplicate targets
     existing_target = db.query(Target).filter(
         Target.domain == updated_data.domain,
         Target.id != target_id
@@ -166,9 +162,15 @@ def update_target(
             detail="Another target already uses this domain"
         )
 
+    # Reclassify the target whenever its domain/IP changes
+    target_type = classify_target(updated_data.domain)
+
     # Update target details
     target.domain = updated_data.domain
-    target.authorization_confirmed = updated_data.authorization_confirmed
+    target.target_type = target_type
+    target.authorization_confirmed = (
+        updated_data.authorization_confirmed
+    )
 
     db.commit()
     db.refresh(target)
@@ -178,9 +180,8 @@ def update_target(
         "target": {
             "id": target.id,
             "domain": target.domain,
+            "target_type": target.target_type,
             "authorization_confirmed": target.authorization_confirmed,
             "created_at": target.created_at
         }
     }
-
-
