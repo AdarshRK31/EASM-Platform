@@ -21,6 +21,7 @@ class TestDiscoveryAPI(unittest.TestCase):
         self.target = SimpleNamespace(
             id=1,
             domain="example.com",
+            target_type="root_domain",
             authorization_confirmed=True
         )
 
@@ -86,7 +87,8 @@ class TestDiscoveryAPI(unittest.TestCase):
         mock_run_discovery.assert_called_once_with(
             db=self.db,
             target_id=1,
-            root_domain="example.com"
+            root_domain="example.com",
+            target_type="root_domain"
         )
 
     @patch("app.routers.discovery.run_discovery")

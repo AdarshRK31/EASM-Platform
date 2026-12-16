@@ -48,7 +48,8 @@ def start_discovery(
         result = run_discovery(
             db=db,
             target_id=target.id,
-            root_domain=target.domain
+            root_domain=target.domain,
+            target_type=target.target_type
         )
 
         return result
